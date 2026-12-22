@@ -524,7 +524,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  window.addEventListener('wheel',function(e){
   if(e.ctrlKey)return;                       /* leave pinch zoom alone */
   var sideways=Math.abs(e.deltaX)>Math.abs(e.deltaY);
-  if(sideways&&list.contains(e.target))return; /* the thumbnail strip pans itself */
+  if(sideways&&list.contains(e.target)){goalAt=-1e4;return} /* the thumbnail strip pans itself */
   e.preventDefault();
   window.clearTimeout(idle);
   idle=window.setTimeout(function(){sum=0;used=false},180);
@@ -879,6 +879,69 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   });
  }
  if(document.readyState==='complete')whenVisible();else window.addEventListener('load',whenVisible);
+})();
+</script>
+<!-- "Download started" notice. Self-contained: delete this block to remove it. -->
+<style>
+.mel-toast{position:fixed;z-index:10;left:12px;right:12px;bottom:12px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:10px 4px 10px 12px;border:1px solid var(--mel-line);border-radius:16px;background:#fff;color:var(--mel-ink);font-family:var(--mel-font);box-shadow:0 10px 30px rgba(16,36,95,.18);pointer-events:none;visibility:hidden;opacity:0;transform:translateY(12px);transition:opacity .22s,transform .22s,visibility 0s .22s}
+.mel-toast.is-on{visibility:visible;opacity:1;transform:none;transition:opacity .22s,transform .22s}
+.mel-toast-icon{position:relative;flex:none;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:var(--mel-blue);color:#fff}
+.mel-toast-icon>svg{width:21px;height:21px}
+.mel-toast-tick{position:absolute;right:-5px;bottom:-5px;width:16px;height:16px;box-sizing:border-box;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#16a34a}
+.mel-toast-tick svg{width:9px;height:9px}
+.mel-toast-text{flex:1;min-width:0;line-height:1.35}
+.mel-toast-text strong{display:block;font-size:.86rem;color:var(--mel-navy)}
+.mel-toast-text span{display:block;font-size:.74rem;color:#4a5d85}
+.mel-toast-x{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--mel-navy);font-size:1.4rem;line-height:1;cursor:pointer;pointer-events:auto}
+.mel-toast-x:focus-visible{outline:3px solid #f5b82e;outline-offset:-3px}
+@media(max-width:360px){.mel-toast{gap:8px;padding:8px 0 8px 8px}.mel-toast-icon{width:30px;height:30px}.mel-toast-text strong{font-size:.76rem}.mel-toast-text span{font-size:.68rem}.mel-toast-x{width:36px}}
+@media(prefers-reduced-motion:reduce){.mel-toast,.mel-toast.is-on{transform:none;transition:none}}
+</style>
+<div class="mel-toast" id="mel-toast">
+<span aria-hidden="true" class="mel-toast-icon"><svg fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" viewbox="0 0 24 24"><path d="M12 4v11m-5-4 5 5 5-5M5 20h14"></path></svg><span class="mel-toast-tick"><svg fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" viewbox="0 0 24 24"><path d="m5 12 5 5 9-10"></path></svg></span></span>
+<div aria-atomic="true" aria-live="polite" class="mel-toast-text" role="status"></div>
+<button aria-label="Dismiss notification" class="mel-toast-x" type="button">&times;</button>
+</div>
+<script>
+(function(){
+ var toast=document.getElementById('mel-toast'),text=toast.querySelector('.mel-toast-text'),x=toast.querySelector('.mel-toast-x');
+ var link=document.getElementById('mel-f-dl'),timer=0;
+ /* phones: just above Contact Form / FAQ. Wider screens: bottom right. Never over the Download button. */
+ function place(){
+  var help=document.getElementById('mel-support').getBoundingClientRect(),w=window.innerWidth,h=window.innerHeight,s=toast.style;
+  s.top='auto';s.left='max(12px,env(safe-area-inset-left))';s.right='max(12px,env(safe-area-inset-right))';s.bottom='max(12px,env(safe-area-inset-bottom))';s.width='auto';
+  if(w<600)s.bottom=(h-help.top+8)+'px';
+  else if(h<=500){s.right='auto';s.width='320px'}                 /* phone on its side: over the book, clear of the buttons */
+  else{
+   s.left='auto';s.right='24px';s.width='340px';s.bottom='24px';
+   if(w-24-340<help.right+8)s.bottom=(h-help.top+8)+'px';
+  }
+  var a=toast.getBoundingClientRect(),b=link.getBoundingClientRect();
+  if(a.left<b.right&&b.left<a.right&&a.top-12<b.bottom&&b.top<a.bottom){s.bottom='auto';s.top='12px'}
+ }
+ function hide(){
+  window.clearTimeout(timer);
+  if(document.activeElement===x)link.focus({preventScroll:true});
+  toast.classList.remove('is-on');
+ }
+ function wait(){window.clearTimeout(timer);timer=window.setTimeout(hide,3000)}
+ function show(){
+  text.textContent='';                                             /* so a repeat is announced again */
+  place();toast.classList.add('is-on');wait();
+  window.setTimeout(function(){
+   text.innerHTML='<strong>Your download has started!</strong><span>Your PDF is being prepared. Please check your downloads.</span>';
+   place();
+  },60);
+ }
+ /* only listens: the link itself still does the download */
+ link.addEventListener('click',function(){window.setTimeout(show,0)});
+ x.addEventListener('click',hide);
+ x.addEventListener('focus',function(){window.clearTimeout(timer)});
+ x.addEventListener('blur',function(){if(toast.classList.contains('is-on'))wait()});
+ document.addEventListener('keydown',function(e){
+  if(e.key==='Escape'&&toast.classList.contains('is-on')&&!document.querySelector('dialog[open]'))hide();
+ });
+ window.addEventListener('resize',function(){if(toast.classList.contains('is-on'))place()});
 })();
 </script>
 </body>
