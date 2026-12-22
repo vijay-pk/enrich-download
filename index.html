@@ -196,19 +196,19 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 }
 @media(prefers-reduced-motion:reduce){.mel-support button{transition:none}}
 
-/* Book strip: n whole covers in view, native scrolling with snap, a number under each cover */
+/* Book strip: n whole covers in view, native scrolling with snap, a number at the top left of each card */
 .mel-thumbs-area{--vh:1vh;--n:3;--gap:8px;--ch:clamp(50px,min(var(--vh) * 10.2,24vw),100px);padding-inline:48px}
 @supports(height:1dvh){.mel-thumbs-area{--vh:1dvh}}
 .mel-thumbs{gap:var(--gap);padding:3px 0;scroll-snap-type:x mandatory;scroll-behavior:auto;touch-action:pan-x pan-y pinch-zoom;cursor:grab}
 .mel-thumbs.is-drag{scroll-snap-type:none;cursor:grabbing;user-select:none}
 .mel-thumbs.is-drag .mel-thumb-btn{cursor:grabbing}
 .mel-thumb-item{flex:0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));scroll-snap-align:start}
-.mel-thumb-btn{height:auto;padding:3px;display:flex;flex-direction:column;align-items:center;border-radius:12px;transition:border-color .2s,background-color .2s}
+.mel-thumb-btn{position:relative;height:auto;padding:28px 3px 3px;display:flex;flex-direction:column;align-items:center;border-radius:12px;transition:border-color .2s,background-color .2s}
 .mel-thumb-btn .mel-book{flex:none;height:var(--ch);width:calc(var(--ch) * .6852)}
 .mel-thumb-btn[aria-pressed="true"]{transform:none;box-shadow:none;border-color:var(--mel-blue);background:var(--mel-pale)}
 .mel-thumb-btn:focus-visible{outline-offset:-3px}
-.mel-num{flex:none;width:22px;height:22px;margin-top:3px;display:grid;place-items:center;border-radius:50%;background:#000;color:#fff;font:700 11px/1 var(--mel-font);font-variant-numeric:tabular-nums}
-.mel-arrow{top:calc(8px + var(--ch) / 2)}
+.mel-num{position:absolute;z-index:1;top:3px;left:3px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#000;color:#fff;font:700 11.5px/1 var(--mel-font);font-variant-numeric:tabular-nums}
+.mel-arrow{top:calc(33px + var(--ch) / 2)}
 @media(max-width:420px){.mel-thumbs-area{padding-inline:40px}.mel-arrow::before{content:"";position:absolute;inset:-4px}}
 @media(min-width:600px){.mel-thumbs-area{--n:5;--gap:12px;--ch:clamp(56px,min(var(--vh) * 11,15.5vw),120px)}}
 @media(min-width:760px){.mel-thumbs-area{--gap:16px;padding-inline:50px}}
@@ -461,16 +461,17 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   revealThumb(i,smooth);
  }
  /* distance from one cover to the next; every snap point is a multiple of it */
- function step(){return items[1].offsetLeft-items[0].offsetLeft}
+ function step(){return(items[total-1].getBoundingClientRect().left-items[0].getBoundingClientRect().left)/(total-1)}
  var goal=0,goalAt=-1e4;                      /* where a scroll still in flight is heading */
  function scrollStrip(left,smooth){
   goal=left;goalAt=window.performance.now();
   list.scrollTo({left:left,behavior:smooth&&!motion.matches?'smooth':'instant'});
  }
+ list.addEventListener('scrollend',function(){if(Math.abs(list.scrollLeft-goal)<2)goalAt=-1e4},{passive:true});
  /* The strip never slides by itself: it moves only when the chosen cover is out of view, and only just enough. */
  function revealThumb(i,smooth){
   var w=step(),n=Math.max(1,Math.round(list.clientWidth/w));
-  var at=window.performance.now()-goalAt<700?goal:list.scrollLeft,first=at/w;
+  var at=window.performance.now()-goalAt<1500?goal:list.scrollLeft,first=at/w;
   if(i>=first-.05&&i<=first+n-.95)return;
   scrollStrip((i<first?i:i-n+1)*w,smooth);
  }
@@ -556,10 +557,10 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  var drag=null,dragged=false,settle=0;
  function settled(){window.clearTimeout(settle);list.removeEventListener('scrollend',settled);list.classList.remove('is-drag')}
  list.addEventListener('pointerdown',function(e){
-  dragged=false;                              /* the user has taken over: stop any scroll in flight */
-  if(window.performance.now()-goalAt<700)list.scrollTo({left:list.scrollLeft,behavior:'instant'});
+  dragged=false;
+  if(e.pointerType!=='mouse'||e.button!==0){goalAt=-1e4;return}
+  if(window.performance.now()-goalAt<1500)list.scrollTo({left:list.scrollLeft,behavior:'instant'});
   goalAt=-1e4;
-  if(e.pointerType!=='mouse'||e.button!==0)return;
   settled();
   drag={x:e.clientX,left:list.scrollLeft,last:e.clientX,t:e.timeStamp,v:0};
  });
@@ -570,6 +571,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   if(!dragged){
    if(Math.abs(dx)<6)return;
    dragged=true;list.classList.add('is-drag');list.setPointerCapture(e.pointerId);
+   drag.left=list.scrollLeft;drag.x=e.clientX;dx=0;
   }
   if(e.timeStamp>drag.t){drag.v=(e.clientX-drag.last)/(e.timeStamp-drag.t);drag.last=e.clientX;drag.t=e.timeStamp}
   list.scrollLeft=drag.left-dx;
@@ -597,6 +599,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   var n=0,ready=[];             /* one at a time, so decoding never competes with animation */
   (function next(){
    if(n>=srcs.length)return;
+   buttons[n].querySelector('img').loading='eager';   /* no covers popping in mid-swipe */
    var p=new Image();p.src=srcs[n++];ready.push(p);   /* kept, so a turn never waits for a decode */
    function go(){window.setTimeout(next,120)}
    if(p.decode)p.decode().then(go,go);else go();
