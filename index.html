@@ -165,6 +165,8 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 .mel-dlg label{display:block;margin-top:8px;font-size:.8rem;font-weight:600}
 .mel-dlg input,.mel-dlg select,.mel-dlg textarea{display:block;box-sizing:border-box;width:100%;margin-top:3px;min-height:44px;padding:8px 10px;border:1px solid #b9d2f4;border-radius:10px;background:#fff;color:var(--mel-ink);font:400 1rem var(--mel-font);text-overflow:ellipsis}
 .mel-dlg textarea{min-height:88px;resize:vertical}
+.mel-dlg-go:disabled{opacity:.55;cursor:default}
+@media(max-width:600px),(max-height:500px){#mel-contact-dlg{margin-top:12px}}
 .mel-dlg-go{width:100%;min-height:46px;margin-top:14px;border:0;border-radius:12px;background:var(--mel-blue);color:#fff;font:600 .95rem var(--mel-font);cursor:pointer}
 .mel-dlg [hidden]{display:none}
 .mel-dlg-fallback{position:fixed;z-index:20;top:12px;left:0;right:0;margin:0 auto}
@@ -409,12 +411,12 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 <form id="mel-form">
 <label>Name<input autocomplete="name" maxlength="80" name="name" required type="text"></label>
 <label>Email<input autocomplete="email" maxlength="120" name="email" required type="email"></label>
-<label>Book name<select name="book" required></select></label>
-<label>Problem category<select name="category" required><option value="">Choose one</option><option>Download link not working</option><option>PDF not opening</option><option>Missing book</option><option>Other issue</option></select></label>
-<label>Problem description<textarea maxlength="800" name="details" required rows="3"></textarea></label>
+<label>Mobile Number<input autocomplete="tel" inputmode="tel" maxlength="24" name="mobile" placeholder="+91 98765 43210" required type="tel"></label>
+<label>Help / Feedback<textarea maxlength="800" name="details" placeholder="Describe your issue, question or feedback here..." required rows="3"></textarea></label>
 <button class="mel-dlg-go" type="submit">Submit</button>
 <div class="mel-dlg-after" hidden id="mel-after" tabindex="-1">
-<p>Your email app should open with the message ready. <strong>Press Send there to deliver it.</strong> If nothing opens, copy the message and email it to <a href="mailto:email@enrichedenglish.com">email@enrichedenglish.com</a>.</p>
+<p role="status"><strong>Your message is ready.</strong> Your email app should open with it. <strong>Press Send there to deliver it.</strong> If nothing opens, copy the message and email it to <a href="mailto:email@enrichedenglish.com">email@enrichedenglish.com</a>.</p>
+<p hidden id="mel-fail" role="alert"><strong>Email app did not open?</strong> Your message has not been sent. Copy it and email it to us.</p>
 <p hidden id="mel-long">Your message is long, so it may not fit in the email automatically. Tap Copy message and paste it into the email.</p>
 <button class="mel-dlg-copy" type="button">Copy message</button>
 <textarea aria-label="Message to copy" hidden readonly rows="5"></textarea>
@@ -424,9 +426,9 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 <dialog class="mel-dlg" id="mel-faq-dlg" aria-labelledby="mel-faq-h">
 <div class="mel-dlg-head"><h2 id="mel-faq-h">FAQ</h2><button aria-label="Close" class="mel-dlg-x" type="button">&times;</button></div>
 <details><summary>What should I do if my download link is not working?</summary><p>Check your internet connection, reload this page and try again. You can also use Read Online for the same book. If it still fails, send us the book name through the Contact Form.</p></details>
-<details><summary>How can I open my downloaded PDF?</summary><p>Find the file in your Downloads folder and open it with any PDF reader, such as the one built into your phone or browser. If it does not open, download it again.</p></details>
+<details><summary>Can I share or distribute the PDF eBooks after downloading them?</summary><p>No. Your purchased eBooks are licensed for personal use only. You may download and read them for your own learning, but you cannot reproduce, redistribute, resell, share or publicly distribute the PDFs without prior written permission from the publisher.</p></details>
 <details><summary>What should I do if a book is missing?</summary><p>Scroll the row of covers or use the arrows to check all 29 books. If one is still missing, choose &ldquo;Missing book&rdquo; in the Contact Form.</p></details>
-<details><summary>Can I download my purchased books again?</summary><p>While you have the link to this page, you can use Download PDF again. Keep the link safe. If you lose it, contact us with your purchase details.</p></details>
+<details><summary>Do I get lifetime access to my purchased eBooks?</summary><p>Yes! Once you purchase the bundle, you get lifetime access to your purchased eBooks. You can download them and keep them for future personal use. You can revisit your downloaded files whenever you need them.</p></details>
 </dialog>
 <footer class="mel-footer"><div class="mel-wrap mel-foot-inner"><p class="mel-sr">© 2026 Enriched English Academy. All Rights Reserved.</p></div></footer><script>
 (function(){
@@ -546,7 +548,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  function request(i,d){
   halt();resnap();
   if(i===want)return;
-  dir=d||(i>want?1:-1);want=i;$('mel-stage').setAttribute('data-want',i);
+  dir=d||(i>want?1:-1);want=i;
   info(i);mark(i,true,d!==undefined);calm();   /* a thumbnail passes no direction */
   if(motion.matches){k=1;arriving=false;show(i);paint();return}
   travel=actor.offsetWidth*.75;               /* measured once, not on every frame */
@@ -663,10 +665,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 (function(){
  var TO='email@enrichedenglish.com';
  var form=document.getElementById('mel-form'),after=document.getElementById('mel-after');
- var book=form.elements.book,box=after.querySelector('textarea'),copy=after.querySelector('.mel-dlg-copy'),message='';
- Array.prototype.forEach.call(document.querySelectorAll('#mel-thumbs [data-title]'),function(li){
-  book.add(new Option(li.getAttribute('data-title')));
- });
+ var go=form.querySelector('.mel-dlg-go'),fail=document.getElementById('mel-fail'),wait=0,box=after.querySelector('textarea'),copy=after.querySelector('.mel-dlg-copy'),message='';
  function close(d){if(d.close)d.close();else d.removeAttribute('open')}
  Array.prototype.forEach.call(document.querySelectorAll('.mel-dlg'),function(d){
   d.querySelector('.mel-dlg-x').addEventListener('click',function(){close(d)});
@@ -680,8 +679,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  Array.prototype.forEach.call(document.querySelectorAll('#mel-support button'),function(b){
   b.addEventListener('click',function(){
    var d=document.getElementById(b.getAttribute('data-dlg'));
-   if(d.contains(form)){var want=document.getElementById('mel-stage').getAttribute('data-want');   /* the book being turned to */
-    book.selectedIndex=+want||0;after.hidden=true;box.hidden=true}
+   if(d.contains(form)){after.hidden=true;box.hidden=true;go.disabled=false}
    if(d.showModal)d.showModal();else{d.classList.add('mel-dlg-fallback');d.setAttribute('open','')}
   });
  });
@@ -691,17 +689,32 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
    if(x.open)Array.prototype.forEach.call(details,function(o){if(o!==x)o.open=false});
   });
  });
- var typed=[form.elements.name,form.elements.details];
- typed.forEach(function(f){f.addEventListener('input',function(){f.setCustomValidity('')})});
+ var f=form.elements,typed=[f.name,f.email,f.mobile,f.details];
+ function fault(x){
+  var t=x.value.trim();
+  if(!t)return'Please fill in this field.';
+  if(x===f.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t))return'Please enter a valid email address, such as name@example.com.';
+  if(x===f.mobile&&!(/^\+?[0-9 ().-]+$/.test(t)&&/^\d{7,15}$/.test(t.replace(/\D/g,''))))return'Please enter a valid mobile number with 7 to 15 digits. A country code such as +91 is welcome.';
+  return'';
+ }
+ typed.forEach(function(x){x.addEventListener('input',function(){x.setCustomValidity('');go.disabled=false})});
+ /* on a phone the keyboard covers the lower half: bring the field being typed in back into sight */
+ if(window.matchMedia('(pointer:coarse)').matches)typed.forEach(function(x){x.addEventListener('focus',function(){window.setTimeout(function(){x.scrollIntoView({block:'center'})},300)})});
+ /* the page loses focus when the email app takes over; if it never does, say the message is not sent */
+ function left(){window.clearTimeout(wait);fail.hidden=true}
+ window.addEventListener('blur',left);document.addEventListener('visibilitychange',function(){if(document.hidden)left()});
  form.addEventListener('submit',function(e){
   e.preventDefault();
-  typed.forEach(function(f){f.setCustomValidity(f.value.trim()?'':'Please fill in this field.')});
+  if(go.disabled)return;
+  typed.forEach(function(x){x.setCustomValidity(fault(x))});
   if(!form.reportValidity())return;
+  go.disabled=true;                       /* one message per press; editing a field allows another */
   var v=function(n){return form.elements[n].value.trim()};
-  var subject='Ebook support: '+v('category')+' - '+v('book');
-  var body='Name: '+v('name')+'\r\nEmail: '+v('email')+'\r\nBook: '+v('book')+'\r\nProblem: '+v('category')+'\r\n\r\n'+v('details');
+  var subject='Ebook help / feedback from '+v('name');
+  var body='Name: '+v('name')+'\r\nEmail: '+v('email')+'\r\nMobile Number: '+v('mobile')+'\r\n\r\nHelp / Feedback:\r\n'+v('details');
   message='To: '+TO+'\nSubject: '+subject+'\n\n'+body;
   after.hidden=false;box.hidden=true;copy.textContent='Copy message';
+  fail.hidden=true;window.clearTimeout(wait);wait=window.setTimeout(function(){fail.hidden=false},2500);
   var head='mailto:'+TO+'?subject='+encodeURIComponent(subject)+'&body=',url=head+encodeURIComponent(body);
   var long=url.length>1900;               /* some mail apps cut or reject longer links */
   document.getElementById('mel-long').hidden=!long;
