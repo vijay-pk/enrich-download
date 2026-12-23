@@ -199,10 +199,11 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 /* Book strip: n whole covers in view, native scrolling with snap, a number at the top left of each card */
 .mel-thumbs-area{--vh:1vh;--n:3;--gap:8px;--ch:clamp(50px,min(var(--vh) * 10.2,24vw),100px);padding-inline:48px}
 @supports(height:1dvh){.mel-thumbs-area{--vh:1dvh}}
-.mel-thumbs{gap:var(--gap);padding:3px 0;scroll-snap-type:x mandatory;scroll-behavior:auto;touch-action:pan-x pan-y pinch-zoom;cursor:grab}
+.mel-thumbs{gap:var(--gap);padding:3px 0;scroll-snap-type:x mandatory;scroll-behavior:auto;touch-action:pan-y pinch-zoom;cursor:grab}
 .mel-thumbs.is-drag{scroll-snap-type:none;cursor:grabbing;user-select:none}
 .mel-thumbs.is-drag .mel-thumb-btn{cursor:grabbing}
-.mel-thumb-item{flex:0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));scroll-snap-align:start}
+.mel-thumb-item{flex:0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));scroll-snap-align:start;scroll-snap-stop:always}
+.mel-arrow[aria-disabled="true"]{opacity:.4;cursor:default}
 .mel-thumb-btn{position:relative;height:auto;padding:28px 3px 3px;display:flex;flex-direction:column;align-items:center;border-radius:12px;transition:border-color .2s,background-color .2s}
 .mel-thumb-btn .mel-book{flex:none;height:var(--ch);width:calc(var(--ch) * .6852)}
 .mel-thumb-btn[aria-pressed="true"]{transform:none;box-shadow:none;border-color:var(--mel-blue);background:var(--mel-pale)}
@@ -444,11 +445,14 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  var shown=0,want=0,k=1,side=1,dir=1,arriving=false,frame=0,last=0,travel=0;
  var HALF=340; /* ms for one half: leaving, then arriving */
 
- function wrap(i){return (i%total+total)%total}
+ function clamp(i){return Math.max(0,Math.min(total-1,i))} /* book 01 to 29, no jump round the ends */
  function show(i){
   shown=i;
   var li=items[i];
   img.src=srcs[i];img.alt=li.getAttribute('data-alt');
+ }
+ function info(i){
+  var li=items[i];
   title.textContent=li.getAttribute('data-title');
   read.href=li.getAttribute('data-read-href');read.setAttribute('aria-label',li.getAttribute('data-read-label'));
   download.href=li.getAttribute('data-dl-href');download.setAttribute('aria-label',li.getAttribute('data-dl-label'));
@@ -458,6 +462,8 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  }
  function mark(i,smooth){
   buttons.forEach(function(b,j){b.setAttribute('aria-pressed',j===i?'true':'false');b.tabIndex=j===i?0:-1});
+  $('mel-prev').setAttribute('aria-disabled',i===0?'true':'false');
+  $('mel-next').setAttribute('aria-disabled',i===total-1?'true':'false');
   revealThumb(i,smooth);
  }
  /* distance from one cover to the next; every snap point is a multiple of it */
@@ -501,14 +507,14 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  function request(i,d){
   if(i===want)return;
   dir=d||(i>want?1:-1);want=i;$('mel-stage').setAttribute('data-want',i);
-  mark(i,true);
+  info(i);mark(i,true);
   if(motion.matches){k=1;arriving=false;show(i);paint();return}
   travel=actor.offsetWidth*.75;               /* measured once, not on every frame */
   if(!frame){last=0;frame=window.requestAnimationFrame(tick)}
  }
 
  /* arrows, thumbnails, swipes, wheel and keys all go through here; nothing moves on a timer */
- function goTo(i,d){request(wrap(i),d)}
+ function goTo(i,d){request(clamp(i),d)}
 
  var startX=null,startY=0;
  stage.addEventListener('pointerdown',function(e){if(e.isPrimary&&e.button===0){startX=e.clientX;startY=e.clientY}});
@@ -539,13 +545,20 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
  buttons.forEach(function(b,i){
   b.addEventListener('click',function(){goTo(i)});
   b.addEventListener('keydown',function(e){
-   var to=e.key==='ArrowRight'?wrap(i+1):e.key==='ArrowLeft'?wrap(i-1):e.key==='Home'?0:e.key==='End'?total-1:null;
+   var to=e.key==='ArrowRight'?clamp(i+1):e.key==='ArrowLeft'?clamp(i-1):e.key==='Home'?0:e.key==='End'?total-1:null;
    if(to===null)return;
    e.preventDefault();goTo(to);buttons[to].focus({preventScroll:true});
   });
  });
- $('mel-prev').addEventListener('click',function(){goTo(want-1,-1)});
- $('mel-next').addEventListener('click',function(){goTo(want+1,1)});
+ function arrow(s){
+  if(want+s<0||want+s>=total)return;
+  var w=step(),at=window.performance.now()-goalAt<1500?goal:list.scrollLeft; /* quick clicks add up */
+  var max=list.scrollWidth-list.clientWidth;
+  scrollStrip(Math.max(0,Math.min(max,(Math.round(at/w)+s)*w)),true);
+  goTo(want+s,s);
+ }
+ $('mel-prev').addEventListener('click',function(){arrow(-1)});
+ $('mel-next').addEventListener('click',function(){arrow(1)});
  var stripWidth=0;
  window.addEventListener('resize',function(){
   travel=actor.offsetWidth*.75;paint();
@@ -553,39 +566,42 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   if(list.clientWidth!==stripWidth){stripWidth=list.clientWidth;goalAt=-1e4;revealThumb(want,false)}
  });
 
- /* touch swipes scroll natively with momentum; this adds the same drag for a mouse */
+ /* swipe or mouse drag: the strip follows, and one gesture moves one book at most */
  var drag=null,dragged=false,settle=0;
  function settled(){window.clearTimeout(settle);list.removeEventListener('scrollend',settled);list.classList.remove('is-drag')}
  list.addEventListener('pointerdown',function(e){
   dragged=false;
-  if(e.pointerType!=='mouse'||e.button!==0){goalAt=-1e4;return}
-  if(window.performance.now()-goalAt<1500)list.scrollTo({left:list.scrollLeft,behavior:'instant'});
-  goalAt=-1e4;
+  if(!e.isPrimary||e.button!==0)return;
+  /* a second swipe during a glide counts from where the glide is heading */
+  var flying=window.performance.now()-goalAt<1500,from=flying?goal:list.scrollLeft;
+  if(e.pointerType==='mouse'){if(flying)list.scrollTo({left:list.scrollLeft,behavior:'instant'});goalAt=-1e4}
   settled();
-  drag={x:e.clientX,left:list.scrollLeft,last:e.clientX,t:e.timeStamp,v:0};
+  drag={id:e.pointerId,from:from,dx:0,x:e.clientX,left:list.scrollLeft,last:e.clientX,t:e.timeStamp,v:0};
  });
  list.addEventListener('pointermove',function(e){
-  if(!drag)return;
+  if(!drag||e.pointerId!==drag.id)return;
   if(!(e.buttons&1)){release();return}
   var dx=e.clientX-drag.x;
   if(!dragged){
    if(Math.abs(dx)<6)return;
    dragged=true;list.classList.add('is-drag');list.setPointerCapture(e.pointerId);
-   drag.left=list.scrollLeft;drag.x=e.clientX;dx=0;
+   drag.left=list.scrollLeft;drag.x=e.clientX;dx=0;goalAt=-1e4;
   }
   if(e.timeStamp>drag.t){drag.v=(e.clientX-drag.last)/(e.timeStamp-drag.t);drag.last=e.clientX;drag.t=e.timeStamp}
-  list.scrollLeft=drag.left-dx;
+  var w=step();drag.dx=dx;
+  list.scrollLeft=drag.left-Math.max(-w,Math.min(w,dx));
  });
  function release(e){
-  if(!drag)return;
-  var fling=e&&e.timeStamp-drag.t<80?drag.v*180:0;    /* a flick carries on a little */
+  if(!drag||(e&&e.pointerId!==drag.id))return;
+  var w=step(),from=drag.from/w,moved=-drag.dx/w;
+  var flick=e&&e.timeStamp-drag.t<80&&Math.abs(drag.v)>.3?(drag.v<0?1:-1):0;
+  var s=e&&e.type==='pointercancel'?0:flick||(Math.abs(moved)>.2?(moved>0?1:-1):0); /* taken over by the browser: go back */
   drag=null;
   if(!dragged)return;
   window.setTimeout(function(){dragged=false},0);   /* after the click that may follow */
   var max=list.scrollWidth-list.clientWidth;
-  var to=Math.max(0,Math.min(max,Math.round((list.scrollLeft-fling)/step())*step()));
   list.addEventListener('scrollend',settled);settle=window.setTimeout(settled,600);
-  scrollStrip(to,true);
+  scrollStrip(Math.max(0,Math.min(max,(Math.round(from)+s)*w)),true);
  }
  list.addEventListener('pointerup',release);
  list.addEventListener('pointercancel',release);
@@ -605,7 +621,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
    if(p.decode)p.decode().then(go,go);else go();
   })();
  });
- show(0);mark(0,false);stripWidth=list.clientWidth;
+ info(0);show(0);mark(0,false);stripWidth=list.clientWidth;
 })();
 </script><script>
 /* Contact Form and FAQ. The site has no form server, so the form hands the message to the visitor's email app. */
