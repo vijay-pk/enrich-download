@@ -92,7 +92,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 .mel-arrow{position:absolute;z-index:4;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:50%;
  background:rgba(255,255,255,.96);color:var(--mel-navy);box-shadow:0 5px 16px rgba(25,74,133,.16);cursor:pointer}
 .mel-arrow svg{width:24px;height:24px}
-.mel-arrow-prev{left:clamp(4px,2.5%,28px)}.mel-arrow-next{right:clamp(4px,2.5%,28px)}
+.mel-arrow-prev{left:clamp(10px,2.5%,28px)}.mel-arrow-next{right:clamp(10px,2.5%,28px)}
 
 /* One screen: heading, then the library takes exactly the height that is left */
 .mel-hero{flex:none;padding:clamp(6px,2vh,22px) 12px clamp(2px,1vh,12px)}
@@ -205,7 +205,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 .mel-arrow[aria-disabled="true"]{opacity:.4;cursor:default}
 .mel-arrow.is-pulse{animation:mel-pulse 1.8s ease-in-out infinite}
 @keyframes mel-pulse{0%,60%,100%{transform:translateY(50%) scale(1);box-shadow:0 5px 16px rgba(25,74,133,.16)}30%{transform:translateY(50%) scale(1.13);box-shadow:0 0 0 7px rgba(7,93,232,.22)}}
-@media(prefers-reduced-motion:reduce){.mel-arrow.is-pulse{animation:none;box-shadow:0 0 0 4px rgba(7,93,232,.3)}}
+@media(prefers-reduced-motion:reduce){.mel-arrow.is-pulse{animation:none;box-shadow:0 0 0 7px rgba(7,93,232,.25)}}
 .mel-thumb-btn{position:relative;height:auto;padding:28px 3px 3px;display:flex;flex-direction:column;align-items:center;border-radius:12px;transition:border-color .2s,background-color .2s}
 .mel-thumb-btn .mel-book{flex:none;height:var(--ch);width:calc(var(--ch) * .6852)}
 .mel-thumb-btn[aria-pressed="true"]{transform:none;box-shadow:none;border-color:var(--mel-blue);background:var(--mel-pale)}
@@ -656,7 +656,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
    if(p.decode)p.decode().then(go,go);else go();
   })();
  });
- info(0);show(0);mark(0,false);stripWidth=list.clientWidth;
+ info(0);show(0);mark(0,false);calm();stripWidth=list.clientWidth;
 })();
 </script><script>
 /* Contact Form and FAQ. The site has no form server, so the form hands the message to the visitor's email app. */
