@@ -198,6 +198,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 .mel-thumbs-area{--vh:1vh;--n:3;--gap:8px;--ch:clamp(50px,min(var(--vh) * 10.2,24vw),100px)}
 @supports(height:1dvh){.mel-thumbs-area{--vh:1dvh}}
 .mel-thumbs{gap:var(--gap);padding:3px 0;scroll-snap-type:x mandatory;scroll-behavior:auto;touch-action:pan-x pan-y pinch-zoom;cursor:grab}
+.mel-thumbs.is-auto{scroll-snap-type:none}
 .mel-thumbs.is-drag{scroll-snap-type:none;cursor:grabbing;user-select:none}
 .mel-thumbs.is-drag .mel-thumb-btn{cursor:grabbing}
 .mel-thumb-item{flex:0 0 calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));scroll-snap-align:start;scroll-snap-stop:always}
@@ -461,9 +462,9 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   fill.style.width=((i+1)/total*100)+'%';
   progress.setAttribute('aria-valuenow',String(i+1));
  }
- function mark(i,smooth){
+ function mark(i,smooth,follow){
   buttons.forEach(function(b,j){b.setAttribute('aria-pressed',j===i?'true':'false');b.tabIndex=j===i?0:-1});
-  revealThumb(i,smooth);
+  revealThumb(i,smooth,follow);
   $('mel-prev').setAttribute('aria-disabled',i===0?'true':'false');
   $('mel-next').setAttribute('aria-disabled',i===total-1?'true':'false');
  }
@@ -475,12 +476,13 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   list.scrollTo({left:left,behavior:smooth&&!motion.matches?'smooth':'instant'});
  }
  list.addEventListener('scrollend',function(){if(Math.abs(list.scrollLeft-goal)<2)goalAt=-1e4},{passive:true});
- /* The strip never slides by itself: it moves only when the chosen cover is out of view, and only just enough. */
- function revealThumb(i,smooth){
+ /* arrows, swipes and keys make the strip follow, with one earlier cover left in sight; a tapped cover moves it only if clipped */
+ function revealThumb(i,smooth,follow){
   var w=step(),n=Math.max(1,Math.round(list.clientWidth/w));
   var at=window.performance.now()-goalAt<1500?goal:list.scrollLeft,first=at/w;
-  if(i>=first-.05&&i<=first+n-.95)return;
-  scrollStrip((i<first?i:i-n+1)*w,smooth);
+  if(!follow&&i>=first-.05&&i<=first+n-.95)return;
+  var to=follow?i-1:i<first?i:i-n+1,max=list.scrollWidth-list.clientWidth;
+  scrollStrip(Math.max(0,Math.min(max,to*w)),smooth);   /* stops at book 01 and book 29 */
  }
  /* side: +1 right of centre, -1 left. Travel is 75% of the book's width, purely horizontal. */
  function paint(){
@@ -516,10 +518,36 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
    arrows[want?0:1].classList.add('is-pulse');
   },200);
  }
+ /* one unbroken glide from book 01 to book 29 after the page opens: no stop at each cover, and any touch ends it */
+ var gliding=0,touched=false;
+ function halt(){touched=true;window.cancelAnimationFrame(gliding);window.clearTimeout(starting);gliding=0}
+ function resnap(){if(!gliding)list.classList.remove('is-auto')} /* snap returns only after the finger or mouse lets go */
+ function glide(){
+  if(touched||motion.matches)return;
+  var w=step(),pos=list.scrollLeft,before=0;
+  list.classList.add('is-auto');
+  gliding=window.requestAnimationFrame(function run(now){
+   var max=list.scrollWidth-list.clientWidth;
+   var ease=Math.max(.25,Math.min(1,(max-pos)/w));             /* settles softly on the last cover */
+   if(before)pos=Math.min(max,pos+w*.9*ease*Math.min(now-before,50)/1000);
+   before=now;list.scrollLeft=pos;
+   if(max-pos>.5){gliding=window.requestAnimationFrame(run);return}
+   list.scrollLeft=max;gliding=0;resnap();
+   arrows.forEach(function(a){if(a.getAttribute('aria-disabled')!=='true')a.classList.add('is-pulse')});
+  });
+ }
+ var starting=0;
+ ['pointerdown','touchstart','wheel'].forEach(function(t){list.addEventListener(t,halt,{passive:true})});
+ /* a finger sends pointercancel as soon as it starts panning, so for touch wait for touchend */
+ ['pointerup','pointercancel'].forEach(function(t){window.addEventListener(t,function(e){if(e.pointerType!=='touch')resnap()})});
+ ['touchend','touchcancel','wheel'].forEach(function(t){list.addEventListener(t,resnap,{passive:true})});
+ list.addEventListener('focusin',function(){halt()});
+ list.addEventListener('keydown',function(){halt();resnap()});
  function request(i,d){
+  halt();resnap();
   if(i===want)return;
   dir=d||(i>want?1:-1);want=i;$('mel-stage').setAttribute('data-want',i);
-  info(i);mark(i,true);calm();
+  info(i);mark(i,true,d!==undefined);calm();   /* a thumbnail passes no direction */
   if(motion.matches){k=1;arriving=false;show(i);paint();return}
   travel=actor.offsetWidth*.75;               /* measured once, not on every frame */
   if(!frame){last=0;frame=window.requestAnimationFrame(tick)}
@@ -559,18 +587,18 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
   b.addEventListener('keydown',function(e){
    var to=e.key==='ArrowRight'?clamp(i+1):e.key==='ArrowLeft'?clamp(i-1):e.key==='Home'?0:e.key==='End'?total-1:null;
    if(to===null)return;
-   e.preventDefault();goTo(to);buttons[to].focus({preventScroll:true});
+   e.preventDefault();goTo(to,to>i?1:-1);buttons[to].focus({preventScroll:true});
   });
  });
  function arrow(s){hush();goTo(want+s,s)}
- ['mel-prev','mel-next'].forEach(function(id){$(id).addEventListener('pointerdown',function(e){e.stopPropagation();startX=null;hush()})}); /* a sloppy tap is not also a swipe */
+ ['mel-prev','mel-next'].forEach(function(id){$(id).addEventListener('pointerdown',function(e){e.stopPropagation();startX=null;hush();halt();resnap()})}); /* a sloppy tap is not also a swipe */
  $('mel-prev').addEventListener('click',function(){arrow(-1)});
  $('mel-next').addEventListener('click',function(){arrow(1)});
  var stripWidth=0;
  window.addEventListener('resize',function(){
   travel=actor.offsetWidth*.75;paint();
   /* a phone's address bar fires resize while the user is browsing: only a width change matters */
-  if(list.clientWidth!==stripWidth){stripWidth=list.clientWidth;goalAt=-1e4;revealThumb(want,false)}
+  if(list.clientWidth!==stripWidth){halt();resnap();stripWidth=list.clientWidth;goalAt=-1e4;revealThumb(want,false)}
  });
 
  /* touch swipes are left to the browser, so the covers stay under the finger; this adds a drag for a mouse */
@@ -618,6 +646,7 @@ body.mel-body{margin:0;height:100vh;height:100dvh;overflow:hidden;overscroll-beh
 
  /* decode covers ahead so a swap never shows a blank frame */
  window.addEventListener('load',function(){
+  if(!touched)starting=window.setTimeout(glide,1500);
   var n=0,ready=[];             /* one at a time, so decoding never competes with animation */
   (function next(){
    if(n>=srcs.length)return;
